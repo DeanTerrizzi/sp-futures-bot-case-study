@@ -31,7 +31,7 @@ The project also tests itself honestly. Every strategy runs through a walk-forwa
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     TT["tastytrade API<br/>live stream + history<br/>(read-only)"] --> STORE[("Candle store<br/>5-min, source-ranked")]
     YF["Yahoo Finance<br/>(fallback)"] --> STORE
     RD["Research stand-ins<br/>SPY ×10 · Dukascopy"] --> BARS
