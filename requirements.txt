@@ -1,0 +1,5 @@
+numpy
+pandas
+scikit-learn
+yfinance
+tastytrade==13.2.3

@@ -1,0 +1,4 @@
+# Only for tools/make_docs.py (case-study charts and screenshots) - the bot itself needs requirements.txt
+-r requirements.txt
+rich
+matplotlib

@@ -1,0 +1,9 @@
+.venv/
+.env
+data/
+models/
+reports/
+__pycache__/
+.DS_Store
+*.pyc
+.public-build/
