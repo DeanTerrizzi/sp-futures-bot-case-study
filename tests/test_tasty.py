@@ -187,8 +187,10 @@ class TestOutages(unittest.TestCase):
     def test_a_long_internet_outage_is_waited_out_with_one_alert_each_way(self):
         from mesbot.tasty import MAX_FAILURES
 
-        frames, logs, alerts = self.run_stream(fail_first=MAX_FAILURES * 3, error=ConnectionError("offline"))
-        self.assertGreater(FlakyStreamer.attempts, MAX_FAILURES * 3)       # kept trying, didn't give up
+        # more failures in a row than the old give-up limit; the retry waits alone outlast the alert delay
+        frames, logs, alerts = self.run_stream(fail_first=MAX_FAILURES + 4, error=ConnectionError("offline"),
+                                               seconds=3)
+        self.assertGreater(FlakyStreamer.attempts, MAX_FAILURES + 4)       # kept trying, didn't give up
         self.assertEqual(len(alerts), 2, alerts)
         self.assertIn("No connection to tastytrade", alerts[0])
         self.assertIn("Back online", alerts[1])
