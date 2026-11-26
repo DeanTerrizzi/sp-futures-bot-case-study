@@ -258,6 +258,14 @@ def day_summary(project: Path, day: date) -> str:
     if brain.exists():
         from .learner import TradeLearner
         text += " " + TradeLearner.load(brain).status().splitlines()[0].replace("AI brain: ", "AI: ")
+    try:
+        from .config import BotConfig
+        from .forward import one_line
+        line = one_line(BotConfig(), db)
+        if line:
+            text += " " + line
+    except Exception:  # noqa: BLE001 - the summary must never fail over the scorecard
+        pass
     return text
 
 

@@ -26,6 +26,7 @@ class Position:
     stop: float
     target: float
     bars_held: int = 0
+    best: Optional[float] = None  # most favourable price so far (for breakeven / trailing stops)
     exit_ts: Any = None
     exit: Optional[float] = None
     exit_reason: str = ""
@@ -39,7 +40,7 @@ class Engine:
                  log: Callable[[str], None] = lambda m: None):
         self.cfg, self.learner, self.journal = cfg, learner, journal
         self.use_ai, self.run_id, self.mode, self.log = use_ai, run_id, mode, log
-        self.strategies = default_strategies()
+        self.strategies = default_strategies(cfg.strategies)
         self.risk = RiskManager(cfg.risk, cfg.contract)
         self.equity = cfg.risk.starting_equity
         self.pending: list[Signal] = []
@@ -110,13 +111,19 @@ class Engine:
                 ex = (r["close"] - pos.sig.direction * spec.slippage, "eod" if flatten else "time")
             if ex:
                 self._close(pos, r["ts"], *ex)
+            else:
+                self._manage(pos, r)
 
         # 3. new signals
         if flatten or not allow_entries or not self.entries_allowed(r):
             return
         # a signal whose stop is too tight to cover its costs isn't a candidate at all: not traded, and
         # not learned from either (the AI should learn about the trades it may actually be offered)
-        cands = [s for s in (st.signal(rows, i) for st in self.strategies) if s and self._worth_the_costs(s)]
+        cands = [s for s in (st.signal(rows, i) for st in self.strategies) if s]
+        scale = self.cfg.exits.stop_scale
+        for s in cands:
+            s.stop_dist, s.target_dist = s.stop_dist * scale, s.target_dist * scale
+        cands = [s for s in cands if self._worth_the_costs(s)]
         if not cands:
             return
         for sig in cands:
@@ -149,6 +156,21 @@ class Engine:
             self._close(pos, r["ts"], r["close"] - pos.sig.direction * self.cfg.contract.slippage, reason)
 
     # ------------------------------------------------------------------
+    def _manage(self, pos: Position, r: dict) -> None:
+        """Breakeven / trailing stops. Uses this bar's best price, so the new stop counts from the next
+        bar on (within a bar we can't know whether the high or the low came first)."""
+        ex = self.cfg.exits
+        if ex.mode == "fixed":
+            return
+        d = pos.sig.direction
+        price = r["high"] if d > 0 else r["low"]
+        pos.best = price if pos.best is None else (max(pos.best, price) if d > 0 else min(pos.best, price))
+        trigger = ex.trigger_r * pos.sig.stop_dist
+        if (pos.best - pos.entry) * d < trigger:
+            return
+        new = pos.entry if ex.mode == "breakeven" else pos.best - d * trigger
+        pos.stop = max(pos.stop, new) if d > 0 else min(pos.stop, new)  # only ever tightens
+
     def _check_exit(self, pos: Position, r: dict):
         d, slip = pos.sig.direction, self.cfg.contract.slippage
         first = pos.bars_held == 0  # entry bar: we entered at the open, so no gap logic

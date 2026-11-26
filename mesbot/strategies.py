@@ -130,8 +130,36 @@ class TrendPullback(Strategy):
         return None
 
 
-def default_strategies() -> list[Strategy]:
-    return [OpeningRangeBreakout(), VwapReversion(), TrendPullback()]
+class GapFill(Strategy):
+    """Fade a large gap at the 9:30 AM cash open back toward the previous day's 4 PM close."""
+    name = "gap_fill"
+    cooldown_minutes = 30
+
+    def __init__(self):
+        super().__init__()
+        self._fired: set = set()
+
+    def _check(self, p, r):
+        if r["rth_minute"] != 0 or not _ok(r["prev_rth_close"]) or r["date"] in self._fired:
+            return None
+        self._fired.add(r["date"])
+        a, gap = r["atr"], r["open"] - r["prev_rth_close"]
+        if abs(gap) < 1.0 * a:
+            return None  # no real gap
+        d = -1 if gap > 0 else 1
+        left = (r["prev_rth_close"] - r["close"]) * d  # how much of the gap is still unfilled
+        stop = min(max(0.5 * abs(gap), 1.0 * a), 3.0 * a)
+        if left < 0.5 * stop:
+            return None  # mostly filled already in the first bar
+        return Signal(self.name, d, stop, left, max_hold=8)
 
 
-STRATEGY_NAMES = ["orb", "vwap_revert", "trend_pullback"]
+ALL_STRATEGIES = {"orb": OpeningRangeBreakout, "vwap_revert": VwapReversion, "trend_pullback": TrendPullback,
+                  "gap_fill": GapFill}
+
+
+def default_strategies(names=("orb", "vwap_revert", "trend_pullback")) -> list[Strategy]:
+    return [ALL_STRATEGIES[n]() for n in names]
+
+
+STRATEGY_NAMES = list(ALL_STRATEGIES)

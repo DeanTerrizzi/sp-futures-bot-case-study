@@ -63,6 +63,11 @@ def prepare(df: pd.DataFrame, session: SessionConfig) -> pd.DataFrame:
     session_move = g["close"].last() - g["open"].first()
     df["prev_session_move"] = df["date"].map(session_move.shift(1))
 
+    # The previous session's stock-market close (last bar before 4 PM), for the gap at the 9:30 open
+    rth = (df["rth_minute"] >= 0) & (df["rth_minute"] < RTH_LENGTH)
+    rth_close = df["close"].where(rth).groupby(df["date"], sort=False).last()
+    df["prev_rth_close"] = df["date"].map(rth_close.shift(1))
+
     # Session VWAP and volume-weighted standard deviation
     vol = df["volume"].where(df["volume"] > 0, 1.0)
     tp = (df["high"] + df["low"] + df["close"]) / 3

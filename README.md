@@ -13,7 +13,7 @@ The project also tests itself honestly. Every strategy runs through a walk-forwa
 | | |
 |---|---|
 | **Stack** | Python · pandas · NumPy · scikit-learn · tastytrade SDK (DXLink websocket) · SQLite · macOS launchd |
-| **Size** | ~2,300 lines of application code, 38 tests (~750 lines), all runnable offline |
+| **Size** | ~2,650 lines of application code, 51 tests (~950 lines), all runnable offline |
 | **Runs** | Unattended, Sunday 6 PM to Friday 5 PM ET; it retrains and sends a summary in the daily 5–6 PM break |
 | **Safety** | Read-only market data. Fills are simulated, and no code path can place an order. |
 
@@ -108,11 +108,11 @@ Each one is written up in [docs/DECISIONS.md](docs/DECISIONS.md), with its conte
 - **The cost filter cuts losses but doesn't create an edge.** On the 4-year data it reduced the loss from −51% to −12%, mainly by paying costs on fewer trades.
 - **The good 15-minute result on real MES comes mostly from one month.** It also doesn't reproduce on the stand-in data over the same weeks.
 
-The live paper bot now runs the 15-minute setup with the cost filter as an honest forward test. The full analysis is in [docs/RESULTS.md](docs/RESULTS.md).
+The live paper bot now runs the 15-minute setup with the cost filter as an honest forward test, tracked by a scorecard that compares live results with the backtest's frozen prediction. Four more ideas were then tested under rules fixed in advance: breakeven stops, trailing stops, wider stops and a gap-fill setup. Each one was checked on development data and then on two held-out datasets, and none passed. The full analysis is in [docs/RESULTS.md](docs/RESULTS.md).
 
 ## Testing
 
-38 tests, all offline, with no account or network needed. They run on every push ([workflow](.github/workflows/tests.yml)).
+51 tests, all offline, with no account or network needed. They run on every push ([workflow](.github/workflows/tests.yml)).
 
 | What's tested | Why it matters |
 |---|---|
@@ -121,6 +121,8 @@ The live paper bot now runs the 15-minute setup with the cost filter as an hones
 | **Session clock:** labels, flat before every 5 PM break, 15-minute bars close by 4:45 PM | Futures-specific time handling is easy to get subtly wrong |
 | **Scheduling:** Thanksgiving early close, Christmas closure, laptop slept through a close, weekend catch-up, crash restarts | The unattended service has to do the right thing on the awkward days |
 | **Live plumbing:** each bar is traded exactly once; missed bars only close trades; an open trade survives a restart; a dropped connection reconnects; a long internet outage is waited out with one alert each way, while login errors still give up | Simulated with fakes of the broker's streaming API |
+| **Forward-test scorecard:** verdicts follow the luck ranges, and only live paper trades since the switch count | The scorecard decides when results mean something, so its rules are tested |
+| **Research variants:** breakeven and trailing stops only ever tighten, wider stops scale correctly, and the gap-fill setup fires once per real gap | So the research measures the idea, not a bug |
 | **Cost filter, candle combining, position sizing, data-store merging, brain-settings fingerprint** | Unit-level guarantees for each piece |
 
 ![Test run](docs/images/tests.svg)
@@ -165,7 +167,7 @@ Synthetic data only exercises the plumbing, so its results mean nothing. Live da
 ```
 main.py                 command line: backtest · compare · train · paper · status
 mesbot/                 the bot (modules in the table above)
-tests/                  38 offline tests
+tests/                  51 offline tests
 tools/                  docs screenshots/charts, and the script that publishes this sanitized public copy
 docs/                   decisions, research write-up, images
 ```

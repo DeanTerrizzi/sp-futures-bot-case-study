@@ -233,7 +233,8 @@ def _terminal_svg(command: list[str], title: str, path: Path, keep=lambda line: 
 AREAS = {"TestBot": "Engine and AI", "TestFuturesSession": "Futures session clock",
          "TestDukascopy": "Research data", "TestSchedule": "Schedule", "TestSupervisor": "Unattended service",
          "TestPaperRunner": "Live paper trading", "TestStore": "Candle store", "TestStream": "Live stream",
-         "TestTasty": "tastytrade data"}
+         "TestTasty": "tastytrade data", "TestOutages": "Internet outages", "TestScorecard": "Forward-test scorecard",
+         "TestExits": "Research variants: exits", "TestGapFill": "Research variants: gap fill"}
 
 
 def _tests_svg(path: Path):

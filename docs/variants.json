@@ -1,0 +1,178 @@
+[
+ {
+  "variant": "current setup",
+  "dataset": "dev",
+  "signals": 550,
+  "avg_r": -0.051490243859208466,
+  "ci": 0.1036304112001151,
+  "return_pct": -4.658707242769152
+ },
+ {
+  "variant": "breakeven stop",
+  "dataset": "dev",
+  "signals": 550,
+  "avg_r": -0.056284837402616125,
+  "ci": 0.09536310757175132,
+  "return_pct": -8.490760042859847
+ },
+ {
+  "variant": "trailing stop",
+  "dataset": "dev",
+  "signals": 550,
+  "avg_r": -0.06222633479013655,
+  "ci": 0.09127423729981972,
+  "return_pct": -12.482524604540208
+ },
+ {
+  "variant": "1.5x wider stops",
+  "dataset": "dev",
+  "signals": 743,
+  "avg_r": 0.0310611145415326,
+  "ci": 0.08035046930645169,
+  "return_pct": 15.369341688216245
+ },
+ {
+  "variant": "+ gap fill",
+  "dataset": "dev",
+  "signals": 789,
+  "avg_r": -0.030163606359781138,
+  "ci": 0.08371903279166214,
+  "return_pct": -1.1928176613798787,
+  "gap_fill": {
+   "signals": 239,
+   "avg_r": 0.018914429726767122
+  }
+ },
+ {
+  "variant": "current setup",
+  "dataset": "hold1",
+  "signals": 665,
+  "avg_r": -0.09943742953617032,
+  "ci": 0.09119018443212287,
+  "return_pct": -11.80565353456383
+ },
+ {
+  "variant": "breakeven stop",
+  "dataset": "hold1",
+  "signals": 665,
+  "avg_r": -0.07094078878009373,
+  "ci": 0.08512648741665807,
+  "return_pct": -7.910679543076125
+ },
+ {
+  "variant": "trailing stop",
+  "dataset": "hold1",
+  "signals": 665,
+  "avg_r": -0.06523115601309913,
+  "ci": 0.08214270177836286,
+  "return_pct": -6.054438928375032
+ },
+ {
+  "variant": "1.5x wider stops",
+  "dataset": "hold1",
+  "signals": 709,
+  "avg_r": -0.014217867854676755,
+  "ci": 0.0777546582521693,
+  "return_pct": 4.311763819862638
+ },
+ {
+  "variant": "+ gap fill",
+  "dataset": "hold1",
+  "signals": 949,
+  "avg_r": -0.06794848543154884,
+  "ci": 0.0748256440093381,
+  "return_pct": -18.883606553167514,
+  "gap_fill": {
+   "signals": 284,
+   "avg_r": 0.005784429461314851
+  }
+ },
+ {
+  "variant": "current setup",
+  "dataset": "hold2",
+  "signals": 128,
+  "avg_r": -0.11460756168751816,
+  "ci": 0.2320708078307437,
+  "return_pct": -14.479343572881165
+ },
+ {
+  "variant": "breakeven stop",
+  "dataset": "hold2",
+  "signals": 128,
+  "avg_r": -0.08815852154056401,
+  "ci": 0.2194861321307616,
+  "return_pct": -13.774518597212564
+ },
+ {
+  "variant": "trailing stop",
+  "dataset": "hold2",
+  "signals": 128,
+  "avg_r": -0.11235578270439692,
+  "ci": 0.20232765582253237,
+  "return_pct": -12.57222693971498
+ },
+ {
+  "variant": "1.5x wider stops",
+  "dataset": "hold2",
+  "signals": 226,
+  "avg_r": -0.05795600963277583,
+  "ci": 0.1584005682092135,
+  "return_pct": -1.7930452383956443
+ },
+ {
+  "variant": "+ gap fill",
+  "dataset": "hold2",
+  "signals": 163,
+  "avg_r": -0.09150224487585411,
+  "ci": 0.19948571285988748,
+  "return_pct": -8.54986236671771,
+  "gap_fill": {
+   "signals": 35,
+   "avg_r": -0.007002800536054047
+  }
+ },
+ {
+  "variant": "current setup",
+  "dataset": "ref",
+  "signals": 168,
+  "avg_r": 0.11491136061072528,
+  "ci": 0.20177885521110306,
+  "return_pct": 13.692943319899657
+ },
+ {
+  "variant": "breakeven stop",
+  "dataset": "ref",
+  "signals": 168,
+  "avg_r": 0.11151519899375874,
+  "ci": 0.1736021228962395,
+  "return_pct": 9.890060983975706
+ },
+ {
+  "variant": "trailing stop",
+  "dataset": "ref",
+  "signals": 168,
+  "avg_r": 0.1463951780066193,
+  "ci": 0.1702131788944907,
+  "return_pct": 10.74546707161262
+ },
+ {
+  "variant": "1.5x wider stops",
+  "dataset": "ref",
+  "signals": 195,
+  "avg_r": 0.1016214042313115,
+  "ci": 0.17340991081329354,
+  "return_pct": -3.419087189153127
+ },
+ {
+  "variant": "+ gap fill",
+  "dataset": "ref",
+  "signals": 203,
+  "avg_r": 0.0388357006690808,
+  "ci": 0.17854202132810135,
+  "return_pct": 1.593627966556629,
+  "gap_fill": {
+   "signals": 35,
+   "avg_r": -0.32632746705081267
+  }
+ }
+]

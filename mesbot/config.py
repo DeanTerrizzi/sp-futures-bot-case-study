@@ -49,6 +49,20 @@ class SessionConfig:
 
 
 @dataclass
+class ExitConfig:
+    """How open trades are managed after entry (the research variants; see docs/RESULTS.md).
+    "fixed": the strategy's stop and target, untouched (the live bot).
+    "breakeven": once a trade has gone `trigger_r` in our favour, its stop moves to the entry price.
+    "trail": from then on the stop follows the best price, `trigger_r` behind it (the target stays)."""
+    mode: str = "fixed"
+    trigger_r: float = 1.0
+    stop_scale: float = 1.0  # multiplies every strategy's stop and target distance (1.5 = 50% wider)
+
+
+DEFAULT_STRATEGIES = ("orb", "vwap_revert", "trend_pullback")
+
+
+@dataclass
 class LearnerConfig:
     min_samples: int = 100       # signals with known outcomes before the model is used
     retrain_every: int = 10      # retrain after this many new outcomes
@@ -68,11 +82,21 @@ class BotConfig:
     risk: RiskConfig = field(default_factory=RiskConfig)
     session: SessionConfig = field(default_factory=SessionConfig)
     learner: LearnerConfig = field(default_factory=LearnerConfig)
+    exits: ExitConfig = field(default_factory=ExitConfig)
+    strategies: tuple = DEFAULT_STRATEGIES  # add "gap_fill" to try the gap-fill setup
     # Candle size the strategies run on: 5 or 15. History is saved as 5m candles and combined as needed.
     # 15 with max_cost_r 0.10 since Nov 22, 2026: a paper forward test (5 and None were the original settings).
     # After changing either, run `main.py train` and reinstall the service.
     bar_minutes: int = 15
+    # When the bot started paper trading with these settings (the forward test; see mesbot/forward.py).
+    # Change it to the next session's 6 PM whenever bar_minutes or max_cost_r change.
+    forward_start: str = "2026-11-22 18:00"
 
     def brain_settings(self) -> dict:
         """What the AI's outcomes depend on: a brain that learned with other values doesn't fit."""
-        return {"bar_minutes": self.bar_minutes, "max_cost_r": self.risk.max_cost_r}
+        settings = {"bar_minutes": self.bar_minutes, "max_cost_r": self.risk.max_cost_r}
+        if self.exits != ExitConfig():
+            settings["exits"] = vars(self.exits).copy()
+        if tuple(self.strategies) != DEFAULT_STRATEGIES:
+            settings["strategies"] = list(self.strategies)
+        return settings

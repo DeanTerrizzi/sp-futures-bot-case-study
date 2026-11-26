@@ -90,6 +90,38 @@ Going live with real money would need all of these:
 2. An edge that's statistically distinguishable from zero.
 3. Order handling built and tested separately. Today the bot has no order code at all.
 
+## 5. Four more ideas, under rules fixed in advance (Nov 26, 2026)
+
+With the forward test running unchanged, four more ideas were tried **on backtests only**. The rules were written down before anything was run ([`tools/research.py`](../tools/research.py)):
+
+- **Development:** SPY ×10 2023–2024. The variants are compared here.
+- **Holdout 1:** SPY ×10 2025–2026. **Holdout 2:** Dukascopy Jan–Apr 2023, full hours. Neither was looked at until the end.
+- **Reference:** real MES Sep–Nov 2026. Reported, but never used to choose.
+- **To pass,** a variant must beat the current setup on development **and** average above zero per signal on **both** holdouts. Passing would earn a forward test of its own, not a switch in the live bot.
+
+Every run uses the live settings (15-minute bars, 0.1R cost filter), with every signal taken and the AI off. Each cell is the average R per signal ± its 95% interval, then the net P&L on $10k.
+
+| Variant | SPY 2023–24 (dev) | SPY 2025–26 (holdout 1) | Dukascopy 2023 (holdout 2) | Real MES (reference) | Verdict |
+|---|---|---|---|---|---|
+| Current setup | −0.05 ± 0.10 (−5%) | −0.10 ± 0.09 (−12%) | −0.12 ± 0.23 (−14%) | +0.12 ± 0.20 (+14%) | the bar to beat |
+| Breakeven stop at +1R | −0.06 ± 0.10 (−8%) | −0.07 ± 0.09 (−8%) | −0.09 ± 0.22 (−14%) | +0.11 ± 0.17 (+10%) | fails on development |
+| Trailing stop, 1R behind | −0.06 ± 0.09 (−12%) | −0.07 ± 0.08 (−6%) | −0.11 ± 0.20 (−13%) | +0.15 ± 0.17 (+11%) | fails on development |
+| 1.5× wider stops | +0.03 ± 0.08 (+15%) | −0.01 ± 0.08 (+4%) | −0.06 ± 0.16 (−2%) | +0.10 ± 0.17 (−3%) | fails on the holdouts |
+| Add a gap-fill setup | −0.03 ± 0.08 (−1%) | −0.07 ± 0.08 (−19%) | −0.09 ± 0.20 (−9%) | +0.04 ± 0.18 (+2%) | fails on the holdouts |
+
+**What it shows:**
+
+- **Nothing passed.** On every holdout, every variant averages at or below zero, and every difference between variants sits well inside the noise.
+- **Wider stops came closest,** consistent with the cost finding: wider stops mean costs take a smaller share. But it was still slightly negative on both holdouts.
+- **The gap-fill setup on its own** averaged +0.02R on development, +0.01R on holdout 1 and −0.01R on holdout 2. That's zero, after 550 signals.
+- **The live bot stays as it is.** The MES reference numbers differ slightly from section 3 because the saved MES history now includes the first forward-test week.
+
+## 6. The forward-test scorecard
+
+`python main.py forward` compares the live paper trades since the switch with what the backtest predicted for the same settings. That expectation, +0.17R per trade, was frozen before the test began. The scorecard shows two "normal luck" ranges for the total: one if the backtest is right, one if there's no edge at all. Both widen with the square root of the number of trades.
+
+It won't give a verdict before 30 trades. Until there are a few hundred, the two ranges overlap almost completely, which is why a good or bad week shouldn't change anything. The evening notification includes a one-line version.
+
 ## Limitations
 
 - **Stand-in data isn't the contract.** SPY and the Dukascopy CFD track the cash index: no futures basis, different volume, and SPY has no overnight session.
@@ -104,6 +136,8 @@ Going live with real money would need all of these:
 .venv/bin/python main.py compare --source spy --since 2023-01-01 --rth-only --bars 15 --max-cost 0.1
 .venv/bin/python main.py compare --bars 15 --max-cost 0.1          # real MES (needs a tastytrade login)
 .venv/bin/python tools/make_docs.py backtests && .venv/bin/python tools/make_docs.py charts
+.venv/bin/python tools/research.py                              # section 5
+.venv/bin/python main.py forward                                # section 6
 ```
 
 The SPY and Dukascopy loaders read data downloaded separately (see [`mesbot/research_data.py`](../mesbot/research_data.py)). No market data is included in this repository.

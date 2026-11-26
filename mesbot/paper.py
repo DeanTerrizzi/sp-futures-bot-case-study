@@ -209,14 +209,15 @@ def _position_to_dict(pos: Position) -> dict:
             "target_dist": s.target_dist, "max_hold": s.max_hold, "ts": str(s.ts), "date": str(s.date),
             "features": s.features, "p_win": s.p_win, "ev": s.ev, "reason": s.reason, "taken": s.taken,
             "contracts": s.contracts, "entry_ts": str(pos.entry_ts), "entry": pos.entry, "stop": pos.stop,
-            "target": pos.target, "bars_held": pos.bars_held}
+            "target": pos.target, "bars_held": pos.bars_held, "best": pos.best}
 
 
 def _position_from_dict(d: dict) -> Position:
     sig = Signal(d["strategy"], d["direction"], d["stop_dist"], d["target_dist"], d["max_hold"],
                  ts=pd.Timestamp(d["ts"]), date=pd.Timestamp(d["date"]).date(), features=d["features"],
                  p_win=d["p_win"], ev=d["ev"], reason=d["reason"], taken=d["taken"], contracts=d["contracts"])
-    return Position(sig, pd.Timestamp(d["entry_ts"]), d["entry"], d["stop"], d["target"], bars_held=d["bars_held"])
+    return Position(sig, pd.Timestamp(d["entry_ts"]), d["entry"], d["stop"], d["target"], bars_held=d["bars_held"],
+                    best=d.get("best"))
 
 
 def _apply_hours(cfg: BotConfig, open_at: datetime, close_at: datetime) -> None:

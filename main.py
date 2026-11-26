@@ -7,6 +7,7 @@
   python main.py check               test the tastytrade login
   python main.py status              show what the AI brain has learned
   python main.py runs                list past runs in the journal
+  python main.py forward             forward-test scorecard: live paper results vs. the backtest
 
 Data: --source tastytrade (default) | yahoo | csv --csv FILE | synthetic
 tastytrade and yahoo candles are saved to data/candles/MES_5m_all_hours.csv, and backtests use all saved history.
@@ -127,7 +128,7 @@ def section(eng, title, cfg):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("command", choices=["backtest", "compare", "train", "paper", "check", "status", "runs"])
+    p.add_argument("command", choices=["backtest", "compare", "train", "paper", "check", "status", "runs", "forward"])
     p.add_argument("--source", choices=["tastytrade", "yahoo", "csv", "synthetic", "dukascopy", "spy"],
                    default="tastytrade")
     p.add_argument("--since", default="2020-01-01", help="dukascopy/spy: first day (YYYY-MM-DD)")
@@ -156,6 +157,14 @@ def main():
 
     if args.command == "status":
         print(TradeLearner.load(BRAIN).status() if Path(BRAIN).exists() else "No brain yet - run: python main.py train")
+        return
+    if args.command == "forward":
+        from mesbot import forward, store
+        base = forward.load_baseline(cfg)
+        if base is None:
+            print("Working out what the backtest expects for the current settings (once)...")
+            base = forward.baseline(cfg, store.load()[["open", "high", "low", "close", "volume"]])
+        print(forward.report(cfg, base, forward.score(forward.paper_trades(cfg), base)))
         return
     if args.command == "runs":
         print(Journal().runs().to_string(index=False))
