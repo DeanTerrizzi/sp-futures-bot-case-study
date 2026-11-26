@@ -10,6 +10,7 @@ import asyncio
 import logging
 import math
 import os
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Callable
@@ -115,7 +116,20 @@ def fetch_history(product: str = "MES", days: int = 60, interval: str = "5m",
     return contract, df[df.index + pd.Timedelta(interval.replace("m", "min")) <= now]  # drop the forming bar
 
 
-MAX_FAILURES = 8  # connection attempts in a row (~2 minutes) before giving up, so the service can alert
+MAX_FAILURES = 8  # failed connects in a row (not network outages) before giving up, so the service can alert
+OFFLINE_ALERT = 300.0   # seconds without internet before sending an alert (once per outage)
+OFFLINE_LOG_EVERY = 300.0
+MAX_RETRY_WAIT = 60.0
+
+
+def _is_network(e: BaseException) -> bool:
+    """No internet, DNS down, timeouts, a dropped websocket: wait it out. Anything else (a login problem,
+    say) counts toward MAX_FAILURES."""
+    while isinstance(e, BaseExceptionGroup) and e.exceptions:
+        e = e.exceptions[0]
+    name = type(e).__name__
+    return isinstance(e, (OSError, TimeoutError)) or any(
+        k in name for k in ("Timeout", "Network", "Connect", "WebSocket", "Disconnect"))
 
 
 def _why(e: BaseException) -> str:
@@ -128,10 +142,13 @@ def _why(e: BaseException) -> str:
 async def stream_bars(on_bars: Callable[[pd.DataFrame, str], None], product: str = "MES",
                       interval_minutes: int = 5, warmup_days: int = 7, grace_seconds: float = 10.0,
                       stop_at: datetime | None = None, log: Callable[[str], None] = print,
-                      poll_seconds: float = 3.0, retry_seconds: float = 15.0) -> None:
+                      poll_seconds: float = 3.0, retry_seconds: float = 15.0,
+                      alert: Callable[[str], None] | None = None) -> None:
     """Stream live candles until `stop_at` (or forever). Every `poll_seconds` calls
     on_bars(closed bars so far, contract). Reconnects after errors, and re-checks the
-    front month each new day (contract roll). Raises after MAX_FAILURES failed connects in a row."""
+    front month each new day (contract roll). Internet outages are waited out, however long (with
+    one `alert` after OFFLINE_ALERT seconds, and another when it's back); other errors raise after
+    MAX_FAILURES in a row."""
     from tastytrade import DXLinkStreamer, Session
     from tastytrade.dxfeed import Candle
 
@@ -139,6 +156,8 @@ async def stream_bars(on_bars: Callable[[pd.DataFrame, str], None], product: str
     _quiet_sdk()
     bar = pd.Timedelta(minutes=interval_minutes)
     failures = 0
+    offline_since: float | None = None  # monotonic time the current outage began
+    offline_tries, offline_logged, offline_alerted = 0, 0.0, False
 
     def over() -> bool:
         return stop_at is not None and datetime.now(timezone.utc) >= stop_at
@@ -152,6 +171,12 @@ async def stream_bars(on_bars: Callable[[pd.DataFrame, str], None], product: str
                                                 start_time=since, extended_trading_hours=True)
                 log(f"Connected to tastytrade: streaming {front.symbol} {interval_minutes}m candles (real time)")
                 failures = 0
+                if offline_since is not None:
+                    down = (time.monotonic() - offline_since) / 60
+                    log(f"Back online after {down:.0f} min without a connection")
+                    if offline_alerted and alert:
+                        alert(f"Back online after {down:.0f} min. Missed candles are caught up (exits only).")
+                    offline_since, offline_tries, offline_alerted = None, 0, False
                 rows: dict = {}
 
                 async def listen():
@@ -185,12 +210,30 @@ async def stream_bars(on_bars: Callable[[pd.DataFrame, str], None], product: str
         except asyncio.CancelledError:
             raise
         except Exception as e:  # network drop, token problem, etc. - wait and reconnect
-            failures += 1
-            if failures >= MAX_FAILURES:
-                raise RuntimeError(f"couldn't reach tastytrade {failures} times in a row: {_why(e)}")
-            log(f"{datetime.now():%H:%M:%S} tastytrade connection problem: {_why(e)}. "
-                f"Retrying in {retry_seconds:.0f}s")
-            await asyncio.sleep(retry_seconds)
+            if _is_network(e):
+                now = time.monotonic()
+                if offline_since is None:
+                    offline_since, offline_logged = now, now
+                    log(f"{datetime.now():%H:%M:%S} tastytrade connection problem: {_why(e)}. "
+                        "Retrying until it's back")
+                elif now - offline_logged >= OFFLINE_LOG_EVERY:
+                    offline_logged = now
+                    log(f"{datetime.now():%H:%M:%S} still no connection after {(now - offline_since) / 60:.0f} min "
+                        f"({_why(e)}); still retrying")
+                if not offline_alerted and now - offline_since >= OFFLINE_ALERT and alert:
+                    offline_alerted = True
+                    alert(f"No connection to tastytrade for {(now - offline_since) / 60:.0f} min "
+                          "(internet down?). The bot keeps retrying.")
+                wait = min(retry_seconds * 2 ** min(offline_tries, 2), MAX_RETRY_WAIT)
+                offline_tries += 1
+            else:
+                failures += 1
+                if failures >= MAX_FAILURES:
+                    raise RuntimeError(f"couldn't reach tastytrade {failures} times in a row: {_why(e)}")
+                log(f"{datetime.now():%H:%M:%S} tastytrade connection problem: {_why(e)}. "
+                    f"Retrying in {retry_seconds:.0f}s")
+                wait = retry_seconds
+            await asyncio.sleep(wait)
 
 
 SESSION_FILE = Path("data/hours/futures_session.json")

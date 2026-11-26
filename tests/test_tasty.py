@@ -1,6 +1,7 @@
 """tastytrade plumbing, tested offline (no login, no network)."""
 import asyncio
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -147,6 +148,62 @@ class TestStream(unittest.TestCase):
         self.assertEqual(frames[-1].index[-1], pd.Timestamp("2026-11-20 10:00", tz=TZ))
 
 
+class FlakyStreamer(FakeStreamer):
+    """The first `fail_first` connections fail with `error` (e.g. no internet), then it works."""
+    fail_first, error, attempts = 0, ConnectionError("offline"), 0
+
+    def __init__(self, session):
+        FlakyStreamer.attempts += 1
+        self.n = 1  # once connected, behave like a healthy connection
+        self.listener_cancelled = False
+        FakeStreamer.connections.append(self)
+
+    async def __aenter__(self):
+        if FlakyStreamer.attempts <= FlakyStreamer.fail_first:
+            raise FlakyStreamer.error
+        self.host = asyncio.current_task()
+        return self
+
+
+class TestOutages(unittest.TestCase):
+    def run_stream(self, fail_first, error, seconds=0.6):
+        from mesbot import tasty
+
+        async def fake_front_month(session, product="MES"):
+            return SimpleNamespace(symbol="/MESZ6", streamer_symbol="/MESZ26:XCME")
+
+        FakeStreamer.connections, FlakyStreamer.attempts = [], 0
+        FlakyStreamer.fail_first, FlakyStreamer.error = fail_first, error
+        frames, logs, alerts = [], [], []
+        stop_at = datetime.now(timezone.utc) + timedelta(seconds=seconds)
+        with patch("tastytrade.Session", FakeSession), patch("tastytrade.DXLinkStreamer", FlakyStreamer), \
+                patch.object(tasty, "front_month", fake_front_month), patch.object(tasty, "load_env", lambda: None), \
+                patch.object(tasty, "OFFLINE_ALERT", 0.05), patch.object(tasty, "MAX_RETRY_WAIT", 0.01):
+            asyncio.run(tasty.stream_bars(lambda df, c: frames.append(df), interval_minutes=15, grace_seconds=0,
+                                          stop_at=stop_at, log=logs.append, alert=alerts.append,
+                                          poll_seconds=0.02, retry_seconds=0.005))
+        return frames, logs, alerts
+
+    def test_a_long_internet_outage_is_waited_out_with_one_alert_each_way(self):
+        from mesbot.tasty import MAX_FAILURES
+
+        frames, logs, alerts = self.run_stream(fail_first=MAX_FAILURES * 3, error=ConnectionError("offline"))
+        self.assertGreater(FlakyStreamer.attempts, MAX_FAILURES * 3)       # kept trying, didn't give up
+        self.assertEqual(len(alerts), 2, alerts)
+        self.assertIn("No connection to tastytrade", alerts[0])
+        self.assertIn("Back online", alerts[1])
+        self.assertEqual(sum("connection problem" in m for m in logs), 1)  # not one line per retry
+        self.assertEqual(len(frames[-1]), 3)                              # candles flow again
+
+    def test_login_problems_still_give_up_so_the_service_can_alert(self):
+        from mesbot.tasty import MAX_FAILURES
+
+        with self.assertRaises(RuntimeError) as caught:
+            self.run_stream(fail_first=10_000, error=ValueError("authentication failed"), seconds=5)
+        self.assertIn(f"{MAX_FAILURES} times in a row", str(caught.exception))
+        self.assertEqual(FlakyStreamer.attempts, MAX_FAILURES)
+
+
 class TestPaperRunner(unittest.TestCase):
     def test_each_bar_is_traded_once_and_history_is_not_traded(self):
         from mesbot.data import to_bars
@@ -187,6 +244,68 @@ class TestPaperRunner(unittest.TestCase):
                     runner.engine.journal.conn.close()
                 finally:
                     os.chdir(cwd)
+
+    def test_open_trades_survive_a_restart(self):
+        """A reboot or crash mid-trade: the new run picks the trade up and closes it on the missed bars."""
+        from mesbot.data import to_bars
+        from mesbot.paper import PaperRunner
+
+        df = to_bars(synthetic(days=60, seed=4), 15)
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as d:
+            os.chdir(d)
+            try:
+                with redirect_stdout(io.StringIO()):
+                    first = PaperRunner(BotConfig(), str(Path(d) / "brain.pkl"))
+                    first.stale_after = None
+                    first.process(df.iloc[:300], "/MESZ26")
+                    for n in range(301, len(df)):
+                        first.process(df.iloc[:n], "/MESZ26")
+                        if any(p.sig.taken for p in first.engine.open):
+                            break
+                held = next(p for p in first.engine.open if p.sig.taken)
+                first.engine.journal.conn.close()
+                del first  # the Mac restarts here
+
+                out = io.StringIO()
+                with redirect_stdout(out):
+                    second = PaperRunner(BotConfig(), str(Path(d) / "brain.pkl"))
+                    second.process(df, "/MESZ26")  # everything since is "missed": exits only
+                self.assertIn("Resuming after a restart", out.getvalue())
+                closed = [p for p in second.engine.closed if p.sig.taken]
+                self.assertEqual(len(closed), 1)                       # the same trade, closed - no new ones
+                self.assertEqual((closed[0].entry, closed[0].entry_ts), (held.entry, held.entry_ts))
+                self.assertAlmostEqual(second.engine.equity, 10_000 + closed[0].pnl, places=6)
+                saved = json.loads(Path("data/paper_positions.json").read_text())["positions"]
+                self.assertFalse(any(p["taken"] for p in saved))       # nothing left open to resume
+                second.engine.journal.conn.close()
+            finally:
+                os.chdir(cwd)
+
+    def test_warns_once_when_the_mac_is_on_battery(self):
+        from mesbot import paper
+
+        cfg = BotConfig()
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as d:
+            os.chdir(d)
+            sent, power = [], {"battery": True}
+            try:
+                with redirect_stdout(io.StringIO()), \
+                        patch.object(paper, "notify", lambda title, msg: sent.append(msg)), \
+                        patch.object(paper, "on_battery", lambda: power["battery"]):
+                    runner = paper.PaperRunner(cfg, str(Path(d) / "brain.pkl"), alerts=True)
+                    for _ in range(3):
+                        runner._check_power()
+                    power["battery"] = False      # plugged in...
+                    runner._check_power()
+                    power["battery"] = True       # ...and unplugged again later
+                    runner._check_power()
+                    runner.engine.journal.conn.close()
+                self.assertEqual(len(sent), 2)
+                self.assertIn("on battery", sent[0])
+            finally:
+                os.chdir(cwd)
 
     def test_bars_missed_while_asleep_only_close_trades(self):
         from mesbot.paper import PaperRunner

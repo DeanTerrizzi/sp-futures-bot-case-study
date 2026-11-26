@@ -83,7 +83,7 @@ These are the decisions that shaped the bot. Each entry gives the problem, what 
 
 ---
 
-## 7. Keep running through laptop sleep
+## 7. Keep running through sleep, outages and restarts
 
 **Problem.** The bot runs on a laptop. If the lid closes overnight the process freezes, and on wake there are hours of missed bars.
 
@@ -93,6 +93,9 @@ These are the decisions that shaped the bot. Each entry gives the problem, what 
 - **Sleep:** `caffeinate` holds off idle sleep while the trader runs.
 - **On wake:** missed bars are replayed for exits only, the way a broker's resting stop and target orders would have worked. No new trades are placed on stale prices.
 - **Slept through a 5 PM close:** the bot closes out that session and moves straight on to the next one.
+- **Restarts:** open trades and the session's risk counters are written to disk after every candle, atomically (write a temporary file, then rename). A restarted trader puts them back and replays the missed candles for exits only. This was added after a real overnight macOS-update restart dropped an open paper trade, which would have quietly skewed the forward test.
+- **Internet outages:** network errors (timeouts, DNS failures, dropped websockets) are retried indefinitely with backoff, logged every 5 minutes rather than on every retry, with one alert after 5 minutes and one on recovery. Other errors, such as a rejected login, still give up after 8 tries, so the supervisor can alert. Before this, a 20-minute outage meant 19 crash-and-restart cycles.
+- **Power:** the trader warns once per unplugging if the Mac is on battery, because a laptop on battery sleeps, and no software can stop that.
 
 ---
 
